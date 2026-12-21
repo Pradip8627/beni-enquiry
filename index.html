@@ -410,11 +410,25 @@ function cText(){const g=id=>$('#'+id).value.trim();if(!g('cn')||(!g('ci')&&!mpS
  const L=['New enquiry for '+db.s.name,'','Name: '+g('cn')];if(g('cp'))L.push('Mobile: '+g('cp'));if(g('ca'))L.push('Address: '+g('ca'));if(mpSel().length)L.push('Interested in: '+mpSel().join(', '));L.push('Urgency: '+g('cu'));if(g('ci'))L.push('','Details: '+g('ci'));return L.join('\n')}
 function cMail(a){const t=cText();if(!t)return false;a.href='mailto:'+(OWNER_EMAIL||db.s.email||'')+'?subject='+encodeURIComponent('Enquiry for '+db.s.name)+'&body='+encodeURIComponent(t);return true}
 function cWa(a){const t=cText();if(!t)return false;a.href='https://wa.me/'+digits(CL&&CL[1]?CL[1].slice(1):db.s.phone)+'?text='+encodeURIComponent(t);return true}
-function cSend(){const text=cText();if(!text)return;const fl=cf.files,data={title:'Enquiry for '+db.s.name,text};
+function fsPost(fd,ms){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms||30000);const em=OWNER_EMAIL||db.s.email||'';return fetch('https://formsubmit.co/ajax/'+encodeURIComponent(em),{method:'POST',body:fd,headers:{Accept:'application/json'},signal:c.signal}).then(async r=>{clearTimeout(t);const j=await r.json().catch(()=>({}));if(r.ok&&(j.success===true||j.success==='true'))return j;throw new Error(j.message||'send')},e=>{clearTimeout(t);throw e})}
+function fsNative(fd,ms){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms||60000);const em=OWNER_EMAIL||db.s.email||'';return fetch('https://formsubmit.co/'+encodeURIComponent(em),{method:'POST',body:fd,mode:'no-cors',signal:c.signal}).then(()=>{clearTimeout(t)},e=>{clearTimeout(t);throw e})}
+let cBusy=false;
+async function cSend(){const text=cText();if(!text||cBusy)return;const g=id=>$('#'+id).value.trim(),fl=cf.files.slice(),em=OWNER_EMAIL||db.s.email||'';
+ if(!em){cSendShare(text);return}
+ cBusy=true;const btn=document.querySelector('[onclick="cSend()"]');if(btn){btn.disabled=true;btn.dataset.t=btn.textContent;btn.textContent='Sending…'}
+ const fd=new FormData();fd.append('name',g('cn'));if(g('cp'))fd.append('mobile',g('cp'));if(g('ca'))fd.append('address',g('ca'));if(mpSel().length)fd.append('interested_in',mpSel().join(', '));fd.append('urgency',g('cu'));if(g('ci'))fd.append('details',g('ci'));
+ if(fl.length)fd.append('photos_and_video','Attached in a second email: '+fl.length+' file(s)');
+ fd.append('_subject','New enquiry – '+g('cn')+' ('+g('cu')+')');fd.append('_template','table');fd.append('_captcha','false');
+ try{await fsPost(fd,30000)}catch(e){cBusy=false;if(btn){btn.disabled=false;btn.textContent=btn.dataset.t||'Send'}cSendShare(text);return}
+ if(fl.length){$('#app').innerHTML='<div class="card" style="text-align:center;padding:24px"><div style="font-size:40px">⏳</div><h1>Sending your photos…</h1><p class="mu">Please keep this page open for a moment.</p></div>';
+  const f2=new FormData();f2.append('name',g('cn'));f2.append('mobile',g('cp'));f2.append('_subject','Photos from '+g('cn')+' – '+g('cp'));f2.append('_template','table');f2.append('_captcha','false');fl.forEach(f=>f2.append('attachment',f,f.name||'file'));
+  try{await fsNative(f2,60000)}catch(e){cBusy=false;cDone('Your details reached us, but your photos may not have. If you can, please send them to us on WhatsApp.');return}}
+ cBusy=false;cDone()}
+function cSendShare(text){const fl=cf.files,data={title:'Enquiry for '+db.s.name,text};
  if(!navigator.share){cFallback(text);return}
  if(fl.length&&navigator.canShare&&navigator.canShare({files:fl}))data.files=fl;
  navigator.share(data).then(cDone).catch(e=>{cFallback(text)})}
-function cDone(){$('#app').innerHTML='<div class="card" style="text-align:center;padding:24px"><div style="font-size:40px">✅</div><h1>Thank you</h1><p class="mu">We’ve got your details and will be in touch shortly.</p></div>'}
+function cDone(note){$('#app').innerHTML='<div class="card" style="text-align:center;padding:24px"><div style="font-size:40px">✅</div><h1>Thank you</h1><p class="mu">We’ve got your details and will be in touch shortly.</p>'+(typeof note==='string'?'<p class="mu">'+esc(note)+'</p>':'')+'</div>'}
 function cFallback(text){cmt=text;const o=digits(CL&&CL[1]?CL[1].slice(1):db.s.phone),e=OWNER_EMAIL||db.s.email||'';
  $('#cfb').innerHTML=`<div class="card"><b>Almost there</b><p class="mu">If your message did not go through, send it with WhatsApp or email below, then add your photos or video in the chat.</p>${o?`<a class="btn p full" target="_blank" rel="noopener" href="https://wa.me/${o}?text=${encodeURIComponent(text)}">💬 Send on WhatsApp</a>`:''}${e?`<a class="btn full" style="margin-top:8px" href="mailto:${esc(e)}?subject=${encodeURIComponent('Enquiry for '+db.s.name)}&body=${encodeURIComponent(text)}">✉️ Send by email</a>`:''}<button class="btn full" style="margin-top:8px" onclick="copyText(cmt)">📋 Copy my message</button></div>`;try{toast('Choose how to send your message below')}catch(x){}setTimeout(()=>{const b=$('#cfb');b&&b.scrollIntoView({behavior:'smooth',block:'center'})},80)}
 
